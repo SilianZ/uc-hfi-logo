@@ -6,6 +6,8 @@ struct Lighting {
   side: i32,
   chroma: f32,
   time: f32,
+  introGlow: f32,
+  ignitionAgeMs: f32,
   decay: vec4f,
   carry: vec4f,
 }
@@ -42,13 +44,17 @@ fn lines(phase: f32) -> f32 {
   return max(bands.x, max(bands.y, bands.z));
 }
 
-fn edge_tint(p: vec2f, radius: f32) -> vec3f {
-  let distances = vec3f(length(p - vec2f(-0.5, 0.0)), length(p - vec2f(0.0, 0.32)), length(p - vec2f(0.5, 0.0)));
-  let w = pow(1.0 / (1.0 + distances / radius), vec3f(3.0));
-  let rgb = vec3f(0.896269, 0.027321, 0.051269) * w.x
-          + vec3f(0.0, 0.407240, 0.048172) * w.y
-          + vec3f(0.0, 0.278894, 1.0) * w.z;
-  return rgb / dot(rgb, vec3f(0.2126, 0.7152, 0.0722));
+fn sunset_tint(uv: vec2f) -> vec3f {
+  // One Bézier ramp across the mark, with violet and rose as control colors.
+  let t = dot(uv, vec2f(0.12, 0.88));
+  let s = 1.0 - t;
+  let indigo = vec3f(0.075, 0.16, 0.95);
+  let violet = vec3f(0.34, 0.065, 0.94);
+  let rose = vec3f(1.0, 0.075, 0.22);
+  let amber = vec3f(1.0, 0.52, 0.085);
+  let tint = s * s * s * indigo + 3.0 * s * t * mix(violet, rose, t) + t * t * t * amber;
+  let luminance = dot(tint, vec3f(0.2126, 0.7152, 0.0722));
+  return tint / mix(0.24, 1.0, luminance);
 }
 
 @compute @workgroup_size(32) fn cs_main(@builtin(global_invocation_id) cell: vec3u) {
@@ -78,11 +84,24 @@ fn edge_tint(p: vec2f, radius: f32) -> vec3f {
   state.tint = advance(state.tint, lighting.chroma, 3u);
   history[index] = state;
   // One sweep around the entire HFI silhouette, not a new lap per bar.
-  let q = led / size - 0.5;
+  let uv = led / size;
+  let q = uv - 0.5;
   let phase = atan2(q.y, -q.x) / 6.2831853 - 0.04;
   let idle = lines(phase) * (1.0 - state.suppression.y);
   let base = (1.0 - state.modeMix.y) * idle + 0.40 * state.highlight.y + 0.00625 * (state.modeMix.y - state.highlight.y);
   let power = mix(0.05, 1.0, mix(base, 1.0, state.lift.y));
-  let color = mix(vec3f(1.0), edge_tint((led - size * 0.5) / size.x, radius), state.tint.y);
-  textureStore(emitters, cell.xy, vec4f(color * power, 1.0));
+  let color = mix(vec3f(1.0), sunset_tint(uv), state.tint.y);
+  var emission = color * (power + 0.22 * lighting.introGlow);
+  if (lighting.introGlow > 0.0) {
+    // Equal vertical distances take equal time, including the last rows.
+    let age = lighting.ignitionAgeMs - 620.0 * uv.y;
+    let rise_ms = 180.0;
+    let reveal = smoothstep(0.0, rise_ms, age);
+    // Match the zero slope at the top of smoothstep so the last row eases off its peak.
+    let release = max(0.0, age - rise_ms) / 300.0;
+    let ignition = reveal * (1.0 + release) * exp(-release);
+    let peak_tint = color / max(color.r, max(color.g, color.b));
+    emission = emission * reveal + (4.2 * lighting.introGlow * ignition) * peak_tint * peak_tint;
+  }
+  textureStore(emitters, cell.xy, vec4f(emission, 1.0));
 }

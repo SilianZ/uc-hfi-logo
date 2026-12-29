@@ -90,7 +90,7 @@ export function HfiStudio() {
   }
 
   return (
-    <main className="dark relative isolate min-h-svh overflow-hidden bg-black text-foreground scheme-dark">
+    <main className="hfi-studio dark relative isolate min-h-svh overflow-hidden bg-black text-foreground scheme-dark">
       <h1 className="sr-only">HFI</h1>
       <button
         type="button"
@@ -109,13 +109,28 @@ export function HfiStudio() {
           className="pointer-events-none invisible block size-full data-ready:visible"
           aria-hidden="true"
         />
+        <span aria-hidden="true" className="hfi-intro pointer-events-none absolute inset-0 grid place-items-center bg-white [container-type:size]">
+          {/* Same viewBox, rectangles and responsive width as the live mark. */}
+          <svg viewBox="0 0 109.01 69.01" className="block w-[min(58cqw,55cqh)]">
+            <g fill="#ec6b17">
+              <rect width="12.95" height="69.01" />
+              <rect x="47.79" width="13.03" height="69.01" />
+              <rect x="95.57" width="13.44" height="69.01" />
+            </g>
+            <g fill="#9fa0a0">
+              <rect x="15.72" y="28.68" width="28.92" height="12.64" />
+              <rect x="63.69" width="28.56" height="13.63" />
+              <rect x="63.53" y="28.68" width="22.81" height="12.63" />
+            </g>
+          </svg>
+        </span>
       </button>
       {unavailable ? (
-        <p role="status" className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">
+        <p role="status" className="absolute inset-x-0 bottom-4 text-center text-sm text-neutral-600">
           WebGPU rendering unavailable.
         </p>
       ) : (
-        <div className="absolute top-4 right-4 flex max-w-[calc(100%-2rem)] flex-wrap justify-end gap-1 rounded-lg border border-border bg-card p-1">
+        <div className="hfi-controls absolute top-4 right-4 flex max-w-[calc(100%-2rem)] flex-wrap justify-end gap-1 rounded-lg border border-border bg-card p-1">
           <ToggleGroup
             aria-label="Lit edges"
             size="sm"

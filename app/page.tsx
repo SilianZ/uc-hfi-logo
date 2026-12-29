@@ -3,7 +3,7 @@ import type { Metadata } from "next"
 import { HfiStudio } from "@/components/hfi-studio"
 
 export const metadata: Metadata = {
-  title: "HFI — Light Study",
+  title: "HFI Logo",
 }
 
 export default function Page() {

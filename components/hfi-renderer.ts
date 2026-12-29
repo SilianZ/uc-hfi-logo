@@ -19,6 +19,10 @@ const RESPONSE_SECONDS = [0.65, 2.4, 0.75, 0.55] as const
 const RATE_AT_90_PERCENT = 3.88972
 // After this many response intervals the remaining error is below 0.01%.
 const SETTLE_INTERVALS = 3.1
+// The poster finishes fading at 620 ms (globals.css); leave one short black beat before ignition.
+const IGNITION_START_MS = 720
+const INTRO_HOLD_MS = IGNITION_START_MS + 2000
+const INTRO_FADE_MS = 3000
 
 interface Lighting {
   pointerUV: number[]
@@ -26,6 +30,8 @@ interface Lighting {
   side: number
   chroma: number
   time: number
+  introGlow: number
+  ignitionAgeMs: number
   decay: number[]
   carry: number[]
 }
@@ -53,7 +59,7 @@ function createScene(gpu: Gpu, canvas: HTMLCanvasElement): HfiScene {
   const linearSampler = createSampler(gpu.device, { filter: "linear", wrap: "clamp" })
   const camera = { view: { aspect: 1, markWidth: 1, pixelWidth: 1, dpr: 1 } }
   const lights = { lighting: {
-    pointerUV: [0, 0], hovering: 0, side: -1, chroma: 0, time: 0,
+    pointerUV: [0, 0], hovering: 0, side: -1, chroma: 1, time: 0, introGlow: 1, ignitionAgeMs: 0,
     decay: [0, 0, 0, 0], carry: [0, 0, 0, 0],
   } }
   const emit = compute(gpu, emitterShader, {
@@ -84,6 +90,8 @@ export function mountHfiScene(
   let lastDpr = 0
   let lastTick: number | undefined
   let settling = 0
+  let introStart: number | undefined
+  let introOwnsTint = true
   const motion = window.matchMedia("(prefers-reduced-motion: reduce)")
   let densityQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`)
   const observer = new ResizeObserver(invalidateSize)
@@ -148,20 +156,30 @@ export function mountHfiScene(
       const dt = lastTick === undefined ? 0 : Math.max(0, (now - lastTick) / 1000)
       lastTick = now
       settling = Math.max(0, settling - dt)
+      if (lighting.introGlow > 0) {
+        introStart ??= now
+        const elapsed = now - introStart
+        const t = Math.min(1, Math.max(0, (elapsed - INTRO_HOLD_MS) / INTRO_FADE_MS))
+        lighting.introGlow = motion.matches ? 0 : (1 - t) * (1 - t) * (1 + 2 * t)
+        if (chromatic) introOwnsTint = false
+
+        lighting.ignitionAgeMs = elapsed - IGNITION_START_MS
+      }
+      const chroma = chromatic ? 1 : introOwnsTint ? lighting.introGlow : 0
       // Let the GPU finish a stationary pointer's release without a readback.
       if (Number(hovering) !== lighting.hovering ||
           (hovering && (pointerX !== lighting.pointerUV[0] || pointerY !== lighting.pointerUV[1]))) {
         settling = RESPONSE_SECONDS[1] * SETTLE_INTERVALS
       }
       if (side !== lighting.side) settling = Math.max(settling, RESPONSE_SECONDS[2] * SETTLE_INTERVALS)
-      if (Number(chromatic) !== lighting.chroma) settling = Math.max(settling, RESPONSE_SECONDS[3] * SETTLE_INTERVALS)
+      if (chroma !== lighting.chroma) settling = Math.max(settling, RESPONSE_SECONDS[3] * SETTLE_INTERVALS)
       if (motion.matches) settling = 0
 
       lighting.pointerUV[0] = pointerX
       lighting.pointerUV[1] = pointerY
       lighting.hovering = Number(hovering)
       lighting.side = side
-      lighting.chroma = Number(chromatic)
+      lighting.chroma = chroma
       for (let i = 0; i < RESPONSE_SECONDS.length; i++) {
         const step = dt * RATE_AT_90_PERCENT / RESPONSE_SECONDS[i]
         const decay = settling > 0 ? Math.exp(-step) : 0
@@ -177,7 +195,7 @@ export function mountHfiScene(
         step.pass(screen, composite)
       })
       if (canvas.dataset.ready === undefined) canvas.dataset.ready = ""
-      if ((!motion.matches && side === -1) || settling > 0) requestFrame()
+      if ((!motion.matches && side === -1) || lighting.introGlow > 0 || settling > 0) requestFrame()
       else lastTick = undefined
     } catch (error) {
       fail(error)

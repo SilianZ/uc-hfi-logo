@@ -90,8 +90,7 @@ fn tonemap(hdr: vec3f) -> vec3f {
   let gain = 1.0 - (1.0 - min(near, 1.0)) * (1.0 - far) + max(near - 1.0, 0.0);
   let grain_px = floor((pixel.xy / view.dpr) * 2.0);
   let grain = 0.3 * (hash(grain_px, 0.1031) + hash(floor(grain_px * 2.12), 0.1031) + hash(floor(grain_px * 3.15), 0.1031));
-  var color = light * (1.0 - grain * select(0.25, 0.5, view.dpr >= 1.5));
-  color = max(vec3f(0.0), mix(vec3f(dot(color, luma)), color, 1.0 + gain));
+  let color = light * (1.0 - grain * select(0.25, 0.5, view.dpr >= 1.5));
   let display = max((tonemap(color * (0.25 * gain)) - 0.5) * 1.05 + 0.5, vec3f(0.0));
   let fade_width = select(0.2, 0.4, view.aspect < 1.25);
   let fade = sqrt(clamp(min(uv.y, 1.0 - uv.y) / fade_width, 0.0, 1.0));
